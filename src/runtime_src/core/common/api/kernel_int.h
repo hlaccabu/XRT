@@ -17,6 +17,7 @@
 
 #include <bitset>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -138,6 +139,12 @@ get_xdp_kernel_data(const xrt::run_impl* run_impl, xrt_core::xdp::xrt_kernel_dat
 XRT_CORE_COMMON_EXPORT
 void
 set_dtrace_control_file(xrt::run_impl* run_impl, const std::string& path);
+
+// Set dtrace control file for a run. json_format, when set, selects the
+// output format (true: JSON, false: Python) over Debug.dtrace_output_json_format.
+XRT_CORE_COMMON_EXPORT
+void
+set_dtrace_control_file(const xrt::run& run, const std::string& path, std::optional<bool> json_format);
 
 // Turn dtrace off for this run. XDP uses this when a run object is reused for
 // more inferences than were configured for profiling: passing an empty path to

@@ -72,6 +72,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <fstream>
 #include <type_traits>
@@ -2730,7 +2731,7 @@ public:
   }
 
   void
-  set_dtrace_control_file(const std::string& path)
+  set_dtrace_control_file(const std::string& path, std::optional<bool> json_format = std::nullopt)
   {
     XRT_TRACE_POINT_SCOPE(xrt_run_set_dtrace_control_file);
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -2747,7 +2748,7 @@ public:
           "Cannot set dtrace control file: run has already been started and is "
           "still in progress");
 
-    xrt_core::module_int::set_dtrace_control_file(m_module, path);
+    xrt_core::module_int::set_dtrace_control_file(m_module, path, json_format);
     if (m_dpu_payload)
       xrt_core::module_int::fill_ert_dpu_data(m_module, m_dpu_payload);
 
@@ -4873,6 +4874,12 @@ void
 set_dtrace_control_file(xrt::run_impl* run_impl, const std::string& path)
 {
   run_impl->set_dtrace_control_file(path);
+}
+
+void
+set_dtrace_control_file(const xrt::run& run, const std::string& path, std::optional<bool> json_format)
+{
+  run.get_handle()->set_dtrace_control_file(path, json_format);
 }
 
 void
