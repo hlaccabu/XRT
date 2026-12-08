@@ -14,6 +14,7 @@
 
 #include "ert.h"
 
+#include <optional>
 #include <string>
 
 namespace xrt_core::module_int {
@@ -97,10 +98,12 @@ dump_dtrace_buffer(const xrt::module& module, const std::string& postfix);
 
 // Set dtrace control file for this run's module (run-level overrides config).
 // Reinitializes dtrace with the given path; empty path means use config.
+// json_format, when set, overrides Debug.dtrace_output_json_format.
 // No-op for module types that do not support dtrace.
 XRT_CORE_COMMON_EXPORT
 void
-set_dtrace_control_file(const xrt::module& module, const std::string& path);
+set_dtrace_control_file(const xrt::module& module, const std::string& path,
+                        std::optional<bool> json_format = std::nullopt);
 
 // Turn dtrace off for this run's module. Distinct from passing an empty path
 // to set_dtrace_control_file, which falls back to the config file path.

@@ -40,6 +40,7 @@
 #include <numeric>
 #include <map>
 #include <memory>
+#include <optional>
 #include <regex>
 #include <set>
 #include <string>
@@ -114,7 +115,7 @@ public:
 
   // Run-level dtrace control file
   virtual void
-  set_dtrace_control_file(const std::string&)
+  set_dtrace_control_file(const std::string&, std::optional<bool>)
   {
     throw std::runtime_error("Not supported");
   }
@@ -758,20 +759,30 @@ class module_run_aie_gen2_plus : public module_run
   };
   dtrace_util m_dtrace;
 
-  // Check dtrace coalesce buffer result is enabled based on both 
-  // buffer results and json output format config
+  // Run-level output format (true: JSON, false: Python); config when unset
+  std::optional<bool> m_dtrace_json_format;
+
+  bool
+  is_dtrace_json_format() const
+  {
+    return m_dtrace_json_format.value_or(xrt_core::config::get_dtrace_output_json_format());
+  }
+
+  // The hw_context coalesce buffer only exists when the config selects
+  // JSON, so a run-level format can narrow coalescing but not enable it.
   bool
   is_dtrace_buffer_result() const
   {
     return xrt_core::config::get_dtrace_coalesce_result()
-      && xrt_core::config::get_dtrace_output_json_format();
+      && xrt_core::config::get_dtrace_output_json_format()
+      && is_dtrace_json_format();
   }
 
   // Creates dtrace util object.
   // Sets path (run-level overrides config file).
   // Returns true on success.
   bool
-  create_dtrace_util(const std::string& run_level_ct_file)
+  create_dtrace_util(const std::string& run_level_ct_file, std::optional<bool> json_format)
   {
     std::string path = run_level_ct_file.empty()
       ? xrt_core::config::get_dtrace_control_file_path()
@@ -789,10 +800,11 @@ class module_run_aie_gen2_plus : public module_run
     log_level = (log_level > 2) ? 2U : log_level;
 
     // output format 0: python, 1: json
-    uint32_t output_fmt = xrt_core::config::get_dtrace_output_json_format() ? 1U : 0U;
+    uint32_t output_fmt = json_format.value_or(xrt_core::config::get_dtrace_output_json_format()) ? 1U : 0U;
 
     m_dtrace = dtrace_util(path, m_elf_impl->get_aiebu_elf(),
         m_elf_impl->is_group_elf() ? m_kernel_name : std::string{}, log_level, output_fmt);
+    m_dtrace_json_format = json_format;
     if (!m_dtrace.dtrace_handle.get()) {
       xrt_core::message::send(xrt_core::message::severity_level::debug, "xrt_module",
         "[dtrace] : Failed to get dtrace handle");
@@ -847,9 +859,9 @@ class module_run_aie_gen2_plus : public module_run
   // Initialize dtrace buffer for debugging/tracing.
   // Uses config path if run_level_ct_file is empty.
   void
-  initialize_dtrace_buf(const std::string& run_level_ct_file = "")
+  initialize_dtrace_buf(const std::string& run_level_ct_file = "", std::optional<bool> json_format = std::nullopt)
   {
-    if (!create_dtrace_util(run_level_ct_file))
+    if (!create_dtrace_util(run_level_ct_file, json_format))
       return;  // create failure
 
     create_dtrace_buffers();
@@ -858,9 +870,9 @@ class module_run_aie_gen2_plus : public module_run
   // Reinit dtrace with a new control file (e.g. after run finished, before next
   // start). Run-level path preferred over config.
   void
-  set_dtrace_control_file(const std::string& path) override
+  set_dtrace_control_file(const std::string& path, std::optional<bool> json_format) override
   {
-    initialize_dtrace_buf(path);
+    initialize_dtrace_buf(path, json_format);
     // Only update dtrace addresses; instruction buffer layout is unchanged.
     update_column_bo_dtrace_addresses();
   }
@@ -1226,7 +1238,7 @@ public:
         // output is a python/json file
         std::string result_file_name = "dtrace_dump"
                                     + postfix
-                                    + (xrt_core::config::get_dtrace_output_json_format() ? ".json" : ".py");
+                                    + (is_dtrace_json_format() ? ".json" : ".py");
 
         get_dtrace_result_file(m_dtrace.dtrace_handle.get(), result_file_name);
 
@@ -1364,10 +1376,10 @@ dump_dtrace_buffer(const xrt::module& module, const std::string& postfix)
 }
 
 void
-set_dtrace_control_file(const xrt::module& module, const std::string& path)
+set_dtrace_control_file(const xrt::module& module, const std::string& path, std::optional<bool> json_format)
 {
   valid_or_error(module);
-  module.get_handle()->set_dtrace_control_file(path);
+  module.get_handle()->set_dtrace_control_file(path, json_format);
 }
 
 void
